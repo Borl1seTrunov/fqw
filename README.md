@@ -1,11 +1,13 @@
 # Image Selector
 
-Для запуска нужен Docker Compose. Из корня проекта выполните
+Для запуска нужен Docker Compose 2.20.0 или новее. Из корня проекта выполните
 
 ```sh
 test -f frontend/.env || printf 'POSTGRES_PASSWORD=%s\n' "$(openssl rand -hex 32)" > frontend/.env
-docker compose -f frontend/compose.yaml up -d --build
+docker compose up -d --build --wait
 ```
+
+Nginx передаёт запросы `/api/` сервису `api:8000`, который подключается к PostgreSQL по адресу `db:5432`. Проверить всю цепочку можно командой `curl -fsS http://127.0.0.1:8080/api/health`. При доступной базе ответ будет `{"ok":true}`.
 
 Откройте [каталог](http://localhost:8080/), выберите dinoRing, оставьте начальный индекс 0 и шаг 1. Перейдите в студию реконструкции и запустите расчёт. При шаге 2 останется 24 кадра, из-за меньшего перекрытия SfM может зарегистрировать лишь часть камер. Если COLMAP найдёт несколько компонент, приложение покажет крупнейшую по числу камер.
 
@@ -23,7 +25,7 @@ PostgreSQL хранит профили, выборки и историю рас�
 
 Остановка с сохранением томов
 ```sh
-docker compose -f frontend/compose.yaml down
+docker compose down
 ```
 
 ## Сборка графа в интерфейсе
