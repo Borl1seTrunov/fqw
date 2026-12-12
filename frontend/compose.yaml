@@ -1,0 +1,40 @@
+services:
+  frontend:
+    build: .
+    ports: ["127.0.0.1:8080:80"]
+    depends_on:
+      api:
+        condition: service_healthy
+  api:
+    build: ../backend
+    environment:
+      PGHOST: db
+      PGUSER: selector
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in frontend/.env}
+      PGDATABASE: selector
+    volumes:
+      - "${DATASETS_DIR:-../datasets}:/datasets:ro"
+      - artifacts:/artifacts
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health')"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+  db:
+    build: ../postgres
+    environment:
+      POSTGRES_USER: selector
+      POSTGRES_DB: selector
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in frontend/.env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U selector"]
+      interval: 3s
+      retries: 20
+volumes:
+  artifacts:
+  pgdata:

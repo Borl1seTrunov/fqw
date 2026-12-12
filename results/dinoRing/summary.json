@@ -1,0 +1,24 @@
+{
+  "dataset": "dinoRing",
+  "start": 0,
+  "stride": 1,
+  "error": 0.6955,
+  "faces": 59876,
+  "pairs": 349,
+  "stage": "done",
+  "total": 48,
+  "bounds": [
+    0.561,
+    0.531,
+    0.361
+  ],
+  "points": 2882,
+  "elapsed": 36.43,
+  "matches": 46103,
+  "features": 36803,
+  "vertices": 29940,
+  "processed": 48,
+  "registered": 48,
+  "views_used": 48,
+  "registering": 48
+}
