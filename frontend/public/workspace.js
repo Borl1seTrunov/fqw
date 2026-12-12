@@ -64,8 +64,8 @@ function toggleTrash(i){
 }
 function shredder(){
  const connected=graphs[1].filter(s=>s.trash)
- const frames=connected.some(s=>!demoLibraries[1][3].includes(s.name))?total-selected.length:0
- const pairs=connected.some(isGraphStep)?total*(total-1)/2-selectedRanks().size:0
+ const frames=connected.some(s=>!isGraphStep(s))?total-selected.length:0
+ const pairs=connected.some(isGraphStep)?live&&!samplingReady()?'—':total*(total-1)/2-selectedRanks().size:0
  return graphNode({name:'Шредер',params:['Кадров: '+frames,'Пар кадров: '+pairs]},-1)
 }
 for(const type of ['pointerover','pointerout','focusin','focusout']){

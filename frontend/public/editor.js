@@ -313,8 +313,8 @@ function prepareSteps(steps){
   if(s.parent!==undefined)return
   // Upgrade pipelines saved by the old linear editor.
   let previous=i-1
-  if(i>=2&&steps[i-1].name===mask&&s.name===uniform)previous=i-2
-  if(i>=3&&steps[i-2].name===mask&&steps[i-1].name===uniform&&s.name===cuts)previous=i-2
+  if(!live&&i>=2&&steps[i-1].name===mask&&s.name===uniform)previous=i-2
+  if(!live&&i>=3&&steps[i-2].name===mask&&steps[i-1].name===uniform&&s.name===cuts)previous=i-2
   s.parent=steps[previous]?.uid??null
  })
  return steps

@@ -1,4 +1,6 @@
-"""CPU reconstruction. COLMAP for geometry, silhouette carving for turntable images."""
+"""Reconstruction. COLMAP for geometry, silhouette carving for turntable images."""
+import os
+import sys
 import re
 import sqlite3
 import struct
@@ -11,6 +13,8 @@ import numpy as np
 from scipy.ndimage import gaussian_filter
 from scipy.spatial.transform import Rotation
 from skimage.measure import marching_cubes
+
+from meshroom import meshroom_mapping
 
 
 def write_ply(path, vertices, colors, triangles=None):
@@ -41,11 +45,12 @@ end_header
 
 def preview_matches(db, folder, path):
     with sqlite3.connect(db) as con:
-        pair, count, raw = con.execute(
+        row = con.execute(
             'SELECT pair_id,rows,data FROM two_view_geometries ORDER BY rows DESC LIMIT 1'
         ).fetchone()
-        if not count:
+        if not row or not row[1]:
             raise ValueError('Нет геометрически согласованных пар. Уменьшите шаг выборки.')
+        pair, count, raw = row
         images, points = [], []
         for image_id in divmod(pair, 2147483647):
             name, cols, blob = con.execute(
@@ -140,7 +145,7 @@ def carve(folder, path, cameras, points, report, n):
            bounds=np.ptp(vertices,axis=0).round(3).tolist())
 
 
-def reconstruct(folder, files, path, report, config):
+def reconstruct(folder, files, path, report, config, matched=False, initial_model=None):
     db = path / 'features.db'
     selected = path / 'frames.txt'
     selected.write_text(''.join(f'{name}\n' for name in files))
@@ -155,8 +160,12 @@ def reconstruct(folder, files, path, report, config):
             proc = subprocess.Popen(args, stdout=log, stderr=subprocess.STDOUT)
             try:
                 while proc.poll() is None:
-                    time.sleep(.45)
-                    if cmd in ('feature_extractor', 'exhaustive_matcher') and db.exists():
+                    try:
+                        proc.wait(timeout=.45)
+                        break
+                    except subprocess.TimeoutExpired:
+                        pass
+                    if cmd in ('feature_extractor', 'exhaustive_matcher', 'matches_importer') and db.exists():
                         try:
                             with sqlite3.connect(db, timeout=.1) as conn:
                                 frames, features = conn.execute('SELECT count(*),sum(rows) FROM keypoints').fetchone()
@@ -177,33 +186,86 @@ def reconstruct(folder, files, path, report, config):
             if proc.returncode:
                 raise ValueError(f'COLMAP: ошибка на этапе {cmd}. Проверьте перекрытие кадров и шаг.')
 
-    report('features', total=len(files))
-    dino = folder.name.lower()=='dinoring'
-    colmap('feature_extractor', image_path=folder, database_path=db, image_list_path=selected, **{
-        'ImageReader.single_camera':1, 'ImageReader.camera_model':'SIMPLE_PINHOLE',
-        'ImageReader.default_focal_length_factor':5 if dino else 1.2,
-        'SiftExtraction.use_gpu':0, 'SiftExtraction.num_threads':4,
-        'SiftExtraction.peak_threshold':config['peak']})
-    report('matching')
-    colmap('exhaustive_matcher', database_path=db, **{
-        'SiftMatching.use_gpu':0, 'SiftMatching.num_threads':4})
-    pairs, matches = preview_matches(db,folder,path/'matches.jpg')
-    report('sfm', pairs=pairs, matches=matches)
-    colmap('mapper', image_path=folder,database_path=db,output_path=models, **{
-        'Mapper.num_threads':4, 'Mapper.init_min_tri_angle':3,
-        'Mapper.init_min_num_inliers':25, 'Mapper.abs_pose_min_num_inliers':15,
-        'Mapper.min_model_size':4,'Mapper.max_focal_length_ratio':12,
-        'Mapper.ba_refine_focal_length':0 if dino else 1})
-    def registered(model):
-        with (model/'images.bin').open('rb') as f:
-            return struct.unpack('<Q',f.read(8))[0]
-    best = max(models.iterdir(),key=registered,default=None)
-    if not best or registered(best)<4:
-        raise ValueError('Мало зарегистрированных камер. Уменьшите шаг выборки.')
+    dataset = config.get('dataset', folder.name)
+    dino = dataset.lower() == 'dinoring'
+    global_sfm = 'glomap' in config.get('stages', ())
+    if not matched:
+        report('features', total=len(files))
+        gpu = os.getenv('USE_CUDA') == '1'
+        if gpu:
+            report('features', sift_device='GPU')
+            with (path / 'colmap.log').open('a') as log:
+                result = subprocess.run(
+                    [sys.executable, str(Path(__file__).with_name('sift_cuda.py')),
+                     str(folder), str(path), str(config['peak']), dataset],
+                    stdout=log, stderr=subprocess.STDOUT)
+            gpu = result.returncode == 0
+        if global_sfm and not gpu:
+            # GLOMAP needs the modern rig/frame database schema, also on CPU.
+            (path / 'cuda.db').unlink(missing_ok=True)
+            report('features', sift_device='CPU')
+            with (path / 'colmap.log').open('a') as log:
+                result = subprocess.run([sys.executable, str(Path(__file__).with_name('sift_cuda.py')),
+                    str(folder), str(path), str(config['peak']), dataset, 'cpu'],
+                    stdout=log, stderr=subprocess.STDOUT)
+            if result.returncode:
+                raise ValueError('GLOMAP: не удалось сопоставить снимки. Проверьте перекрытие кадров.')
+        if gpu or global_sfm:
+            (path / 'cuda.db').replace(db)
+            with sqlite3.connect(db) as conn:
+                frames, features = conn.execute('SELECT count(*),sum(rows) FROM keypoints').fetchone()
+            report('matching', processed=frames, features=features, matching_device='GPU' if gpu else 'CPU')
+        else:
+            report('features', sift_device='CPU')
+            colmap('feature_extractor', image_path=folder, database_path=db, image_list_path=selected, **{
+                'ImageReader.single_camera':1, 'ImageReader.camera_model':'SIMPLE_PINHOLE',
+                'ImageReader.default_focal_length_factor':5 if dino else 1.2,
+                'SiftExtraction.use_gpu':0, 'SiftExtraction.num_threads':4,
+                'SiftExtraction.peak_threshold':config['peak']})
+            pairs_file = path / 'pairs.txt'
+            report('matching', matching_device='CPU')
+            matching = dict(match_list_path=pairs_file, match_type='pairs') if pairs_file.exists() else {}
+            colmap('matches_importer' if matching else 'exhaustive_matcher', database_path=db, **matching, **{
+                'SiftMatching.use_gpu':0, 'SiftMatching.num_threads':4})
+        pairs, matches = preview_matches(db,folder,path/'matches.jpg')
+        report('sfm', pairs=pairs, matches=matches)
+    else:
+        report('sfm')
+    best = initial_model
+    if best is None:
+        meshroom = 'meshroom' in config.get('stages', ())
+        if meshroom:
+            best = meshroom_mapping(db, folder, path, config, dino)
+        elif global_sfm:
+            with (path / 'colmap.log').open('a') as log:
+                result = subprocess.run([sys.executable, str(Path(__file__).with_name('global_sfm.py')),
+                    str(db), str(folder), str(models), str(config['min_inliers']), str(int(dino))],
+                    stdout=log, stderr=subprocess.STDOUT)
+            if result.returncode:
+                raise ValueError('GLOMAP: ошибка глобальной реконструкции. Проверьте журнал и связи кадров.')
+        else:
+            colmap('mapper', image_path=folder,database_path=db,output_path=models, **{
+                'Mapper.num_threads':4, 'Mapper.init_min_tri_angle':config.get('min_angle', 3),
+                'Mapper.init_min_num_inliers':config.get('min_inliers', 25), 'Mapper.abs_pose_min_num_inliers':15,
+                'Mapper.min_model_size':4,'Mapper.max_focal_length_ratio':12,
+                'Mapper.ba_refine_focal_length':0 if dino else 1})
+        if not meshroom:
+            def registered(model):
+                with (model/'images.bin').open('rb') as f:
+                    return struct.unpack('<Q',f.read(8))[0]
+            best = max(models.iterdir(),key=registered,default=None)
+            if not best or registered(best)<4:
+                raise ValueError('Мало зарегистрированных камер. Уменьшите шаг выборки.')
+    if config.get('ba_iterations'):
+        report('adjustment')
+        adjusted = path / 'adjusted'
+        adjusted.mkdir()
+        colmap('bundle_adjuster', input_path=best, output_path=adjusted, **{
+            'BundleAdjustment.max_num_iterations':config['ba_iterations'],
+            'BundleAdjustment.refine_focal_length':0 if dino else 1})
+        best = adjusted
     colmap('model_converter',input_path=best,output_path=path,output_type='TXT')
     cameras,points,orientation = read_model(path)
     write_ply(path/'sparse.ply',points[:,:3],points[:,3:6])
     report('sparse', orientation=orientation, registered=len(cameras), points=len(points),
            error=round(float(points[:,6].mean()),4), cameras=[c.tolist() for _,_,c in cameras])
-    if 'visual_hull' in config['stages']:
-        carve(folder,path,cameras,points,report, config['resolution'])

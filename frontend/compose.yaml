@@ -13,7 +13,7 @@ services:
       PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in frontend/.env}
       PGDATABASE: selector
     volumes:
-      - "${DATASETS_DIR:-../datasets}:/datasets:ro"
+      - "${DATASETS_DIR:-../datasets}:/datasets:rw"
       - artifacts:/artifacts
     depends_on:
       db:

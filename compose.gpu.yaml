@@ -1,0 +1,15 @@
+services:
+  api:
+    build:
+      args:
+        GPU: "1"
+    environment:
+      USE_CUDA: "1"
+      LD_LIBRARY_PATH: /usr/local/lib/python3.12/site-packages/nvidia/cuda_runtime/lib:/usr/local/lib/python3.12/site-packages/nvidia/curand/lib:/usr/local/nvidia/lib64:/usr/local/nvidia/lib
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]

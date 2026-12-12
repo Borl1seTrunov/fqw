@@ -124,8 +124,6 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;padding:10px;color:var(--lime)}
 .scene{height:auto;aspect-ratio:1.39}
 .scene:after{inset:14px;background-size:30px 4px,4px 30px}
 .scene img{position:absolute;width:94%;height:70%;object-fit:contain;top:18%}
-.scene[data-mode="0"] img{filter:brightness(.4) contrast(1.5)}
-.scene[data-mode="1"] img{opacity:.7;mask-image:radial-gradient(black 42%,transparent 50%);mask-size:3px 3px}
 .modes,.controls,.details{position:absolute;top:4%}
 .modes button,.controls button{height:33px;padding:0 15px;background:var(--panel);color:#aaa}
 .modes .light{background:white}
@@ -461,13 +459,8 @@ dialog .import .preview img{height:80px;width:auto}
 .sample .waiting{border-color:#444;color:#555}
 .sample>b u{font-size:15px;vertical-align:-1px}
 .sample>em{font-weight:400;font-size:8px}
-.results>div{scrollbar-width:none;padding-bottom:8px}
-.results input{appearance:none;display:block;padding:0;width:calc(100% - 28px);margin:2px 14px;height:7px;background:#1a1a1a;accent-color:var(--lime)}
-.results input::-webkit-slider-thumb{appearance:none;width:67%;height:5px;border-radius:4px;background:var(--lime);cursor:grab}
-.results input::-moz-range-thumb{width:67%;height:5px;border:0;border-radius:4px;background:var(--lime)}
-.results{position:relative}
-.results:before,.results:after{position:absolute;bottom:2px;color:var(--lime);font-size:7px;content:'◀';left:7px}
-.results:after{content:'▶';left:auto;right:7px}
+.results>div{overflow-x:auto;overflow-y:hidden;padding-bottom:8px;scrollbar-width:thin;scrollbar-color:var(--lime) #1a1a1a}
+
 #list,#pipelinePreview section{scrollbar-width:auto}
 #list::-webkit-scrollbar,#pipelinePreview section::-webkit-scrollbar{width:10px;background:#090909}
 #list::-webkit-scrollbar-thumb,#pipelinePreview section::-webkit-scrollbar-thumb{background:var(--lime);border-radius:8px;border:2px solid #090909}
@@ -493,18 +486,10 @@ dialog .import .preview img{height:80px;width:auto}
 }
 
 .scene{user-select:none;isolation:isolate}
-.scene .object{position:absolute;inset:0;pointer-events:none}
-.scene .object img,.models .scene .object img{object-fit:contain}
 .scene .controls .icon,.models .scene .controls .icon{position:static;clip-path:none;mask:none;filter:none;opacity:1}
 .scene .controls button{display:grid;place-items:center}
 .scene .axes{position:absolute;left:8%;bottom:4%;width:10%;max-width:85px;color:var(--lime);font:bold 12px Inter;fill:currentColor;pointer-events:none}
 .scene[data-tool="2"]{cursor:ns-resize}
-.object canvas{position:absolute;width:96.5%;height:63%;top:19.8%;left:1.75%;object-fit:contain;display:none}
-.models .object canvas{width:91%;height:57%;top:32%;left:4.5%}
-.projected .object img{visibility:hidden}
-.projected .object canvas{display:block}
-.scene[data-mode="0"] canvas{filter:brightness(.4) contrast(1.5)}
-.scene[data-mode="1"] canvas{mask-image:radial-gradient(black 42%,transparent 50%);mask-size:3px 3px}
 .models:has(.viewer:only-child){grid-template-columns:1fr}
 .models:has(.viewer:nth-child(2):last-child){grid-template-columns:repeat(2,minmax(0,1fr))}
 .models .viewer:only-child .scene{height:auto;aspect-ratio:2;max-height:65vh}
@@ -539,8 +524,6 @@ dialog .import .preview img{height:80px;width:auto}
 .pipeline .node>div span{white-space:normal;height:auto}
 .pipeline .node>div img{max-height:43px}
 @media(max-width:895px){.samples>div{max-height:303px}}
-.scene .object img{left:1.75%}
-.models .scene .object img{left:4.5%}
 .models .scene .controls button{padding:0}
 .samples>div{overscroll-behavior:contain}
 @media(min-width:896px) and (max-width:1110px){
@@ -658,7 +641,12 @@ dialog .import .preview img{height:80px;width:auto}
 .results .sample .method{display:block;color:#ddd;margin:7px 0 3px;font-size:10px;overflow-wrap:anywhere}
 .results .sample .pair-method{display:block;font-size:9px;color:#aaa;margin-bottom:7px}
 .analysis .results .sample{height:145px}
-.analysis .results{height:211px}
+.analysis .results{height:auto;padding-bottom:6px}
+.analysis table{min-width:1150px}
+.analysis thead th:first-child{width:13%}
+.analysis thead th:nth-child(8){width:10%}
+.analysis thead th:is(:nth-child(5),:nth-child(10)){width:11%}
+.analysis td{overflow-wrap:anywhere;font-size:16px}
 .models .viewer header{height:auto;min-height:29px;gap:6px;padding:4px 8px}
 .models .viewer header em{font-size:9px;text-align:right}
 .models .viewer mark{white-space:nowrap}
@@ -686,3 +674,55 @@ dialog .import .preview img{height:80px;width:auto}
 geometry-view,geometry-view canvas{display:block;width:100%;height:100%;touch-action:none}
 .real-field input{width:100%;padding:10px;color:var(--lime);background:black;border:var(--line)}
 .import select{min-width:0;flex:1;background:#111;color:white;border:0;padding:7px}
+
+.run-tabs{display:flex;gap:8px;margin:12px 0}
+.run-list{max-height:50vh;overflow:auto}
+.run-list button{display:grid;width:100%;text-align:left;gap:6px;border-bottom:var(--line);padding:14px;overflow-wrap:anywhere}
+.run-list button:hover,.run-list button:focus-visible{background:#242820}
+.run-list b,.node .output-name{color:var(--lime)}
+.run-list small,.run-list span{font-size:11px;color:#aaa}
+.node button.output-name{display:block;width:100%;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:24px}
+
+.pair-output{display:block;width:100%;height:26px;background:#111;border:var(--line);color:var(--lime);font:inherit}
+.pairs:has(.pair-output) .pair-list{height:151px}
+.selection .graph .node[data-icon="1782"],.selection .graph .node[data-icon="1780"]{width:60%}
+.layout .actions{flex-wrap:wrap;row-gap:12px}
+.layout .actions .manager{grid-column:1/-1;flex:0 0 100%;width:100%;height:38px;text-align:center;padding:0;text-transform:uppercase}
+.analysis .top .actions{display:flex;gap:12px}
+.analysis .top .actions button{flex:1 0 auto;padding:7px 16px;height:auto;text-align:center;white-space:nowrap}
+
+.models .real-scene .modes{top:6%}
+.models .real-scene .details{top:19%}
+.models .real-scene .modes button{font-size:9px;padding:3px 5px}
+.scene .axes{min-width:52px;overflow:visible}
+.frame-source{display:grid;gap:5px;margin:9px 12px;color:#aaa;font-size:10px}
+.frame-source select{background:#111;color:var(--lime);font:inherit;border:var(--line);min-width:0;width:100%;padding:5px}
+.selection .frames:has(.frame-source){height:auto;min-height:561px}
+.reconstruction .source>small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+.frames frame-loader{position:absolute;inset:0;display:grid;place-items:center;background:#000d;color:var(--lime);font-size:12px}
+frame-loader canvas{width:100%;height:100%;min-height:0;object-fit:contain}
+frame-loader span{position:absolute;bottom:9%}
+.scene .controls .angle-toggle{width:auto;padding:0 8px;font-size:12px;margin-left:6px}
+.scene .angle-toggle[aria-expanded=true]{color:var(--lime);border-color:var(--lime)}
+.scene .angle-panel{position:absolute;right:0;bottom:calc(100% + 6px);padding:8px;width:232px;background:#111f;border:1px solid #444;color:#ddd;font-size:12px}
+.angle-panel div,.angle-panel label{display:flex;gap:4px;align-items:center}
+.scene .controls .angle-panel button{flex:1;margin:0;width:auto;height:26px;font-size:11px;color:#ddd}
+.angle-panel label{margin:8px 0}
+.angle-panel input[type=range]{width:110px;accent-color:var(--lime);cursor:pointer}
+.angle-panel output{margin-left:auto}
+.scene .controls .angle-panel .angle-done{margin-top:6px;width:100%;color:var(--lime)}
+.scene .controls .angle-panel button:hover{border-color:var(--lime)}
+
+.mounted-view .pipeline .graph .node:not(.trash){height:100px}
+.mounted-view .pipeline .graph .node.outlet{height:80px}
+.graph .node-time{display:block;position:absolute;left:9px;bottom:6px;color:#bbb;font-size:10px;font-variant-numeric:tabular-nums;white-space:nowrap;pointer-events:none}
+.graph .outlet .node-time{color:var(--lime)}
+.analysis thead th{padding-inline:4px;overflow-wrap:normal}
+
+.scene .camera-tour:not([hidden]){position:absolute;top:17%;display:flex;align-items:center;max-width:92%;background:#101010ed;color:#eee;font-size:11px;border:1px solid #444}
+.camera-tour button{padding:6px 10px;color:var(--lime);white-space:nowrap}
+.camera-tour button:hover{background:#333}
+.camera-tour span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 6px}
+.scene .controls button:disabled{opacity:.42;cursor:default}
+.scene geometry-view canvas:focus{outline:none}

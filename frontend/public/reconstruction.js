@@ -1,6 +1,6 @@
 let results=[]
 const pairOptions=['Полный перебор','Пары выборки']
-const isSfm=n=>['Structure from motion','COLMAP','GLOMAP','MeshRoom'].includes(n.name)
+const isSfm=n=>['Structure from motion','COLMAP','GLOMAP','Bundle Adjustment','MeshRoom','Meshroom'].includes(n.name)
 const isDense=n=>n.name===recon[3]||libraries[2][2].slice(2).includes(n.name)
 function defaultReconstruction(){
  if(live)return realDefault(2)
@@ -30,22 +30,29 @@ function methodName(n){
 }
 function outputInfo(s,end){
  const chain=ancestry(s.pipeline,end)
- const methods=chain.filter(n=>isSfm(n)||isDense(n)||n.name==='Bundle Adjustment')
- const mode=pairsFor(chain)
+ const methods=chain.filter(n=>isSfm(n)||isDense(n))
+ const mode=live&&s.graph?pairOptions[1]:pairsFor(chain)
  const pairCount=mode===pairOptions[1]?s.pairs.length:s.frames.length*(s.frames.length-1)/2
  const name=methods.map(methodName).join(' → ')||chain.at(-2).name
- const label='Выход '+(outputSteps(s.pipeline).indexOf(end)+1)+' · '+name
+ const outputName=end.outputName||''
+ const label=outputName||'Выход '+(outputSteps(s.pipeline).indexOf(end)+1)+' · '+name
  const signature=JSON.stringify(chain.map(n=>[n.uid,n.name,n.params]))
  const error=!chain.some(isSfm)?'Подключите выход к ветке со SfM':
   mode===pairOptions[1]&&!pairCount?'В выборке нет пар. Выберите полный перебор.':''
- return {key:s.leaf+':'+end.uid,signature,label,mode,pairCount,error,output:end.uid}
+ return {key:s.leaf+':'+end.uid,signature,outputName,label,mode,pairCount,error,output:end.uid}
 }
 function reconcileOutputs(s){
  const previous=s.outputs||[]
  s.outputs=outputSteps(s.pipeline).map(end=>{
   const info=outputInfo(s,end)
-  const old=previous.find(r=>r.output===end.uid&&r.signature===info.signature)
-  return {...old,...info,done:!!old?.done&&!info.error}
+  const old=previous.find(r=>r.output===end.uid)
+  if(old?.signature===info.signature)return {...old,...info,done:old.done&&!info.error}
+  const prior=old?.job?.progress?.timings?{signature:old.signature,progress:{timings:old.job.progress.timings}}:old?.prior
+  if(!prior)return {...info,done:false}
+  const before=JSON.parse(prior.signature),after=JSON.parse(info.signature)
+  let length=0
+  while(length<after.length&&JSON.stringify(before[length])===JSON.stringify(after[length]))length++
+  return {...info,done:false,prior:{...prior,length}}
  })
  const finished=new Set()
  for(const r of s.outputs.filter(r=>r.done)){
@@ -63,8 +70,8 @@ function saveStudio(){
 }
 function flattenResults(){
  const keys=checked.map(i=>results[i]?.key)
- results=samples.flatMap(s=>s.outputs.map(r=>({...r,sampleName:s.name,frames:s.frames,pairs:s.pairs,
-  name:s.name+' · '+r.label+' · '+r.mode})))
+ results=samples.flatMap(s=>s.outputs.map(r=>({...r,sampleName:s.name,folder:s.folder,frames:s.frames,pairs:s.pairs,
+  name:r.outputName||s.name+' · '+r.label+' · '+r.mode})))
  checked=keys.map(key=>results.findIndex(r=>r.key===key&&r.done)).filter(i=>i>=0)
  comparison=[...checked]
 }
@@ -86,10 +93,10 @@ function calculateOutputs(s){
   const time=[Math.floor(minutes/60),minutes%60].map(v=>String(v).padStart(2,'0')).join(':')
   values[6]=time+':12'
   values[7]=time+':49'
-  Object.assign(result,{done:true,values,view:(i+1)%3})
+  Object.assign(result,{done:true,poseId:Date.now()+'-'+result.key,values,view:(i+1)%3})
  })
  s.current=valid[0].output
- saveStudio()
+ saveStudio();rememberDemo()
  render()
  notify('Готово: '+valid.length+' из '+s.outputs.length+' · демоданные')
 }
@@ -99,7 +106,7 @@ function resultPanel(s){
   '<option value="'+r.output+'" '+(r===result?'selected':'')+'>'+esc(r.label)+' · '+r.mode+' ('+r.pairCount+')'+(r.done?'':r.job?' · '+jobStages[jobStage(r.job)]:' · Не запущено')+'</option>').join('')+'</select></label>':''
  if(live&&result?.job)return select+realPanel(result,s)
  const message=result?result.error:'Добавьте «Выход» после SfM или плотной модели'
- const model=result?.done?viewer({...result,name:s.name}):
+ const model=result?.done?viewer({...result,name:result.outputName||s.name}):
   '<section class="panel viewer">'+bar(tag('3D-Модель'),'<em>'+esc(s.name)+'</em>')+
   '<div class="scene pending"><canvas aria-hidden="true"></canvas><div><h3>Запустите реконструкцию</h3>'+
   (message?'<p>'+message+'</p>':btn('▶　Запустить конвейер','run()','primary'))+'</div></div></section>'
@@ -109,12 +116,19 @@ function resultPanel(s){
 function selectOutput(uid){
  const s=samples[sample]
  s.current=uid
+ refreshNodeTimes()
  $('.result-panel').innerHTML=resultPanel(s)
 }
 
 // A small procedural point cloud, unrelated to the selected dataset.
-function animateTemple(){
- const canvas=$('.pending canvas')
+customElements.define('frame-loader',class extends HTMLElement{
+ connectedCallback(){
+  this.setAttribute('role','status')
+  this.innerHTML='<canvas aria-hidden="true"></canvas><span>Обработка снимков…</span>'
+  animateTemple(this.firstElementChild)
+ }
+})
+function animateTemple(canvas=$('.pending canvas')){
  if(!canvas)return
  const ctx=canvas.getContext('2d'),points=[]
  const add=(x,y,z,accent=false)=>{
